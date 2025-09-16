@@ -1,0 +1,147 @@
+Server side and client side
+Whenever you send a request to a server, the server reads it and sends a response, it is like a one way thing, 
+ek baar request bheji, answer milgaya, conversation khatam,
+With websockets, it is like server has a cap, 
+this cap allows the server to keep the conversation open, matlab response dene ke baad bhi conversation khatam nahi hua hai,
+aur chal sakta hai.
+
+Kuch imp keywords:
+const io= new Server(server); // yaha par hum server ko websocket ki topi pehna rhe hai
+
+io.on('connection',(socket)=>{
+    console.log('new user joined')
+})
+~ iss ka matlab hai chat room mai koi aaya hai, kisi se baat karne ke liye connection jud gaya hai
+
+socket is a mini connection object just for that client.
+Through socket, you can:
+Listen for messages from that client → socket.on('chatMessage', ...)
+Send messages just to that client → socket.emit('welcome', 'hey there!')
+Put them in a chat room → socket.join('room123')
+
+socket.emit madhe event cha naav ghalyacha
+  socket.emit('chat message', input.value);
+      input.value= ' ';
+
+
+you can name the event anything, but use the same name on socket.on
+ socket.on('chat message', (msg)=>{
+        console.log('message: '+ msg);
+    })
+so it is an event name? and i can do ()=>{ } and write function inside it so this function is called when chat message event is called or run?
+input.value chya thikani function pan asu shakto,
+socket.emit('dragon-roar', { volume: 11 });
+socket.on('dragon-roar', (data) => {
+  console.log('The dragon roared with volume:', data.volume);
+});
+
+
+socket.on('chat message', (msg) => {
+  // 1. Create a new list item <li>
+  const item = document.createElement('li');
+
+  // 2. Put the incoming message text into that <li>
+  item.textContent = msg;
+
+  // 3. Append the <li> to an existing list element (probably <ul id="messages">)
+  messages.appendChild(item);
+
+  // 4. Scroll the browser window to the bottom so the newest message is visible
+  window.scrollTo(0, document.body.scrollHeight);
+});
+
+
+Rooms
+In Socket.IO jargon, a room is an arbitrary channel that sockets can join and leave. It can be used to broadcast events to a subset of connected clients:
+
+io.on('connection', (socket) => {
+  // join the room named 'some room'
+  socket.join('some room');
+  
+  // broadcast to all connected clients in the room
+  io.to('some room').emit('hello', 'world');
+
+  // broadcast to all connected clients except those in the room
+  io.except('some room').emit('hello', 'world');
+
+  // leave the room
+  socket.leave('some room');
+});
+
+What Rooms Are
+
+Every connected socket (client) can join one or more rooms.
+
+A room is identified by a string you choose (e.g., "sports", "room42").
+
+You can emit messages only to sockets in a specific room.
+
+How It Works Behind the Scenes
+
+Every socket is automatically in a room with its own ID (socket.id).
+
+When you call join(), Socket.IO internally keeps a map:
+
+room1 → [socketA, socketB, socketC]
+room2 → [socketD, socketE]
+
+
+Then, when you emit to a room, only those sockets get the message.
+
+Connection State Recovery - newish Socket.IO superpower—and it’s clutch for flaky networks or tab refreshes. 
+🌐✨ Connection State Recovery makes your chat or game feel seamless even if the socket drops for a moment
+
+Connection State Recovery (added in Socket.IO v4.5+) lets the client rejoin with the same ID and fetch missed events from the server—automatically.
+This feature will temporarily store all the events that are sent by the server and will try to restore the state of a client when it reconnects:
+restore its rooms
+send any missed events
+
+How It Works
+
+Server remembers recent events: You configure a buffer of emitted events.
+Client reconnects with a session ID: The server checks what events it missed.
+Server replays missed events: The client catches up and rejoins its rooms—like nothing happened
+
+But this is an awesome feature, why isn't this enabled by default?
+
+There are several reasons for this:
+
+it doesn't always work, for example if the server abruptly crashes or gets restarted, then the client state might not be saved
+it is not always possible to enable this feature when scaling up
+
+When your client reconnects after a disconnect, it’s out of sync—it missed some events.
+Two main strategies can fix that:
+  Server Sends the Whole State
+     Analogy: You refresh your Spotify playlist, and it re-downloads the entire playlist, even songs you already have.
+  Client Tracks Last Event ID (Chosen in Tutorial)
+    Analogy: Instead of redownloading your entire playlist, Spotify just gives you the new songs added since the last track you had.
+
+socket.handshake.auth.serverOffset 
+socket → Your Socket.IO client instance.
+.auth → A special property used to send authentication or metadata to the server during the handshake (before the connection is established).
+serverOffset → A variable that probably stores the last event ID or message index your client has successfully processed.
+socket.auth.serverOffset = serverOffset; → You’re telling the socket:
+“When I reconnect, include my serverOffset so the server knows where I left off.
+
+
+Socket.IO by default is “at most once” → if a message gets lost (bad Wi-Fi, server crash), it won’t retry. 
+This is fine for most quick updates, but for chats or payments you may want guaranteed delivery.
+
+| Guarantee     | What It Means                       | Trade-offs                          |
+| ------------- | ----------------------------------- | ----------------------------------- |
+| At most once  | Fire-and-forget. Might vanish.      | Fast, simple. Risk of message loss. |
+| At least once | Retries until server says “got it.” | Could send duplicates.              |
+| Exactly once  | Retries **plus** deduplication.     | More code + a database constraint.  |
+
+Buffered events
+
+If your client disconnects, Socket.IO buffers .emit() calls and replays them when you reconnect. But:
+If the disconnect happens mid-send or
+The server dies/restarts,
+the message can still be lost
+
+Think of it like sending memes in a group chat:
+
+At most once: You post a meme, maybe your friend never sees it.
+At least once: You keep reposting until they say “saw it,” but maybe they see it twice.
+Exactly once: You number your memes, so if you accidentally post it twice, they ignore the duplicate.
